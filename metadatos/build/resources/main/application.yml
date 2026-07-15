@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: examen-base
+
+  docker:
+    compose:
+      enabled: true
+      file: docker-compose.yml
+
+  ai:
+    model:
+      embedding: transformers
+    embedding:
+      transformer:
+        onnx:
+          model-uri: classpath:models/model.onnx
+        tokenizer:
+          uri: classpath:models/tokenizer.json
+    openai:
+      api-key: ${app.key}
+      base-url: ${app.url}
+      chat:
+        options:
+          model: ${app.aimodel}
+    
+    vectorstore:
+      qdrant:
+        host: localhost
+        port: 6334
+        collection-name: examen_collection
+
+app:
+  key: dummy
+  aimodel: gemma-4-E4B-it-Q4_K_S
+  url: http://localhost:8080/v1
+  ingestion:
+    dir: "C:/10moSemestre/TallerIII/Taller-3-claseRepaso/Repaso/examen04/data"
+
+server:
+  port: 8090
