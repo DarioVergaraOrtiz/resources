@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "mi-mcp-server": {
+      "command": "cmd.exe",
+      "args": [
+        "/c",
+        "java",
+        "-jar",
+        "C:\\10moSemestre\\TallerIII\\modelos\\servidor-mcp-stdio-sse\\build\\libs\\servidor-mcp-stdio-sse-1.0.0.jar"
+      ]
+    }
+  }
+}

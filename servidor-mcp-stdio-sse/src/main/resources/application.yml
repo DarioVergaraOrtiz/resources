@@ -1,0 +1,15 @@
+server:
+  port: 8090
+
+spring:
+  ai:
+    mcp:
+      server:
+        transport: webmvc
+        protocol: streamable
+        streamable-http:
+          mcp-endpoint: /mcp
+
+logging:
+  level:
+    root: INFO
