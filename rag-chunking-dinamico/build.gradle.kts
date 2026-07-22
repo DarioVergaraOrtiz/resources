@@ -5,7 +5,7 @@ plugins {
     id("io.freefair.lombok") version "9.5.0"
 }
 
-group = "com.uce.taller.examen"
+group = "com.examen"
 version = "1.0.0"
 
 java {
@@ -43,8 +43,8 @@ configurations.all {
 /*
 
     - Método: POST
-    - URL: http://localhost:8090/api/ingest/dinamico?chunkSize=500&chunkOverlap=50
+    - URL: http://localhost:8090/api/ingest/dinamico?chunkSize=500
     - Body: form-data
       * Key: file (File) -> Seleccionar PDF
 
-*/
+ */

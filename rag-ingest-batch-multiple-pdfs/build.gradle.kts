@@ -5,7 +5,7 @@ plugins {
     id("io.freefair.lombok") version "9.5.0"
 }
 
-group = "com.uce.taller.examen"
+group = "com.examen"
 version = "1.0.0"
 
 java {
@@ -41,9 +41,10 @@ configurations.all {
 }
 
 /*
+
     - Método: POST
     - URL: http://localhost:8090/api/ingest/batch
     - Body: form-data
       * Key: files (File) -> Seleccionar varios archivos PDF
 
-*/
+ */

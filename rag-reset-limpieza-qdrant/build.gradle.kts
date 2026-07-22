@@ -5,7 +5,7 @@ plugins {
     id("io.freefair.lombok") version "9.5.0"
 }
 
-group = "com.uce.taller.examen"
+group = "com.examen"
 version = "1.0.0"
 
 java {
@@ -41,8 +41,10 @@ configurations.all {
 }
 
 /*
+
     - Método: DELETE
     - URL: http://localhost:8090/api/reset
 
     curl -X DELETE http://localhost:8090/api/reset
-*/
+
+ */

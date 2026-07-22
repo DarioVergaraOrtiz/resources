@@ -5,7 +5,7 @@ plugins {
     id("io.freefair.lombok") version "9.5.0"
 }
 
-group = "com.uce.taller.examen"
+group = "com.examen"
 version = "1.0.0"
 
 java {
@@ -24,17 +24,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.ai:spring-ai-starter-model-openai")
-
-    // PDF Reader
     implementation("org.springframework.ai:spring-ai-pdf-document-reader")
-
-    // Embeddings ONNX/Transformers
     implementation("org.springframework.ai:spring-ai-starter-model-transformers")
-
-    // Vector Store Qdrant
     implementation("org.springframework.ai:spring-ai-starter-vector-store-qdrant")
-
-    // Docker Compose
     runtimeOnly("org.springframework.boot:spring-boot-docker-compose")
 }
 
@@ -49,6 +41,7 @@ configurations.all {
 }
 
 /*
+
     - Método: POST
     - URL: http://localhost:8090/api/ingest
     - Body: form-data
@@ -57,7 +50,7 @@ configurations.all {
     - Método: POST
     - URL: http://localhost:8090/api/chat
     - Headers:
-      * Key: X_AI_CONVERSATION_ID  |  Value: conv_01
+      * Key: X_AI_CONVERSATION_ID (Text) -> "conv_01"
     - Body: raw -> JSON
       {
         "message": "De que trata el documento?"
@@ -65,4 +58,5 @@ configurations.all {
 
     curl -X POST http://localhost:8090/api/ingest -F 'file=@C:/ruta/al/archivo.pdf'
     curl -s -X POST http://localhost:8090/api/chat -H "Content-Type: application/json" -H "X_AI_CONVERSATION_ID: conv_01" -d '{"message": "De que trata el documento?"}'
-*/
+
+ */

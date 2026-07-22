@@ -5,7 +5,7 @@ plugins {
     id("io.freefair.lombok") version "9.5.0"
 }
 
-group = "com.uce.taller.examen"
+group = "com.examen"
 version = "1.0.0"
 
 java {
@@ -24,17 +24,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.ai:spring-ai-starter-model-openai")
-
-    // Tika Document Reader (Universal: Excel, Word, PDF, CSV)
     implementation("org.springframework.ai:spring-ai-tika-document-reader")
-
-    // Embeddings ONNX/Transformers
     implementation("org.springframework.ai:spring-ai-starter-model-transformers")
-
-    // Vector Store Qdrant
     implementation("org.springframework.ai:spring-ai-starter-vector-store-qdrant")
-
-    // Docker Compose
     runtimeOnly("org.springframework.boot:spring-boot-docker-compose")
 }
 
@@ -49,10 +41,11 @@ configurations.all {
 }
 
 /*
+
     - Método: POST
     - URL: http://localhost:8090/api/universal/ingest
     - Body: form-data
-      * Key: file (File) -> Seleccionar .xlsx, .docx, .pdf o .csv
+      * Key: file (File) -> Seleccionar archivo (PDF, XLSX, DOCX, CSV)
 
     - Método: POST
     - URL: http://localhost:8090/api/universal/extract
@@ -60,7 +53,8 @@ configurations.all {
       {
         "message": "Extrae el resumen del documento subido"
       }
+
     curl -X POST http://localhost:8090/api/universal/ingest -F 'file=@C:/ruta/al/documento.xlsx'
     curl -s -X POST http://localhost:8090/api/universal/extract -H "Content-Type: application/json" -d '{"message": "Extrae el resumen"}'
 
-*/
+ */

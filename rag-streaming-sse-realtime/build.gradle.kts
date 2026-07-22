@@ -5,7 +5,7 @@ plugins {
     id("io.freefair.lombok") version "9.5.0"
 }
 
-group = "com.uce.taller.examen"
+group = "com.examen"
 version = "1.0.0"
 
 java {
@@ -33,6 +33,7 @@ dependencyManagement {
 }
 
 /*
+
     - Método: POST
     - URL: http://localhost:8090/api/chat/stream
     - Body: raw -> JSON
@@ -41,4 +42,5 @@ dependencyManagement {
       }
 
     curl -N -X POST http://localhost:8090/api/chat/stream -H "Content-Type: application/json" -d '{"message": "Explica que es Spring Boot"}'
-*/
+
+ */
