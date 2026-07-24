@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres-db-03
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: customers_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_03:/var/lib/postgresql/data
+
+  consul:
+    image: hashicorp/consul:1.15
+    container_name: consul-server-03
+    command: agent -dev -client=0.0.0.0
+    ports:
+      - "8500:8500"
+
+volumes:
+  pgdata_03:

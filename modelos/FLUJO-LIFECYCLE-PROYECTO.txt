@@ -1,0 +1,691 @@
+================================================================================
+     FLUJO COMPLETO: CÓMO ARMAR UN PROYECTO DE MICROSERVICIOS PASO A PASO
+     (LIFECYCLE DEL DESARROLLO - PROGRAMACIÓN DISTRIBUIDA)
+================================================================================
+
+Este documento describe el orden EXACTO de pasos a seguir cuando te dan
+un examen y debes crear microservicios desde cero.
+
+================================================================================
+ PASO 0: LEER EL ENUNCIADO Y PLANIFICAR (2-3 min)
+================================================================================
+
+  □ Identificar cuántos microservicios piden
+  □ Identificar las entidades de cada microservicio
+  □ Identificar las relaciones entre entidades (1:1, 1:N, N:M)
+  □ Identificar qué microservicio llama a cuál (quién es cliente REST)
+  □ Anotar los endpoints que se piden
+  □ Verificar si piden: Consul, Traefik, HealthCheck, CDI, RestClient externo
+  □ Asignar puertos: app-1→8080, app-2→8081, app-3→8082, web→8083
+
+  EJEMPLO DE ANÁLISIS:
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ Enunciado: "Sistema de Clientes y Préstamos"                      │
+  │                                                                   │
+  │ Microservicios: 2                                                 │
+  │   • app-clientes (8080) → tiene entidad Cliente                   │
+  │   • app-prestamos (8081) → tiene entidades Prestamo y Pago        │
+  │                                                                   │
+  │ Relaciones:                                                       │
+  │   • Cliente 1──N Prestamo (inter-microservicio, por clienteId)     │
+  │   • Prestamo 1──N Pago (intra-microservicio, @OneToMany)          │
+  │                                                                   │
+  │ Comunicación:                                                     │
+  │   • app-clientes LLAMA a app-prestamos (RestClient)               │
+  │                                                                   │
+  │ Infraestructura: Consul + Traefik + PostgreSQL                    │
+  └─────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+ PASO 1: CREAR LA ESTRUCTURA DEL PROYECTO MULTI-MÓDULO (5 min)
+================================================================================
+
+  1.1 Crear carpeta raíz del proyecto
+
+  1.2 Crear settings.gradle.kts
+  ─────────────────────────────────────────
+    rootProject.name = "mi-examen"
+    include("app-clientes")
+    include("app-prestamos")
+  ─────────────────────────────────────────
+
+  1.3 Copiar gradle/ wrapper, gradlew, gradlew.bat
+      (de cualquier modelo existente)
+
+  1.4 Crear subcarpetas por microservicio:
+      app-clientes/
+      app-prestamos/
+
+
+================================================================================
+ PASO 2: CONFIGURAR build.gradle.kts DE CADA MICROSERVICIO (5 min)
+================================================================================
+
+  Para CADA microservicio, crear su build.gradle.kts:
+
+  ─── build.gradle.kts (PLANTILLA) ───────────────────
+    plugins {
+        id("java")
+        id("io.quarkus") version "3.35.2"
+        id("io.freefair.lombok") version "9.2.0"
+    }
+
+    group = "org.miexamen"
+    version = "1.0.0-SNAPSHOT"
+
+    repositories { mavenCentral() }
+
+    val quarkusVersion = "3.35.2"
+
+    dependencies {
+        implementation(enforcedPlatform(
+            "io.quarkus.platform:quarkus-bom:${quarkusVersion}"))
+
+        // BASE (siempre)
+        implementation("io.quarkus:quarkus-rest")
+        implementation("io.quarkus:quarkus-arc")
+        implementation("io.quarkus:quarkus-rest-jsonb")
+
+        // BD (si tiene entidades)
+        implementation("io.quarkus:quarkus-hibernate-orm")
+        implementation("io.quarkus:quarkus-hibernate-orm-panache")
+        implementation("io.quarkus:quarkus-jdbc-postgresql")
+
+        // REST CLIENT (si llama otro microservicio)
+        implementation("io.quarkus:quarkus-rest-client")
+        implementation("io.quarkus:quarkus-rest-client-jsonb")
+
+        // CONSUL + STORK (si usa descubrimiento)
+        implementation("io.quarkus:quarkus-smallrye-stork")
+        implementation("io.smallrye.stork:stork-service-discovery-consul")
+        implementation("io.smallrye.reactive:smallrye-mutiny-vertx-consul-client")
+
+        // FAULT TOLERANCE (si usa @Retry/@Fallback)
+        implementation("io.quarkus:quarkus-smallrye-fault-tolerance")
+
+        // HEALTH CHECK (solo si lo piden)
+        // implementation("io.quarkus:quarkus-smallrye-health")
+
+        // MÉTRICAS (casi siempre)
+        implementation("io.quarkus:quarkus-micrometer-registry-prometheus")
+
+        // CONTAINER IMAGE (para despliegue)
+        implementation("io.quarkus:quarkus-container-image-jib")
+    }
+
+    java {
+        sourceCompatibility = JavaVersion.VERSION_25
+        targetCompatibility = JavaVersion.VERSION_25
+    }
+
+    tasks.withType<JavaCompile> {
+        options.encoding = "UTF-8"
+        options.compilerArgs.add("-parameters")
+    }
+  ───────────────────────────────────────────────────
+
+
+  REGLA: Si el microservicio NO llama a otro → NO necesita rest-client,
+         stork, consul, ni fault-tolerance.
+
+  Qué agregar según la necesidad:
+  ┌──────────────────────┬──────────────────────────────────────────┐
+  │ NECESIDAD            │ DEPENDENCIAS A AGREGAR                  │
+  ├──────────────────────┼──────────────────────────────────────────┤
+  │ Solo REST + BD       │ rest, arc, jsonb, hibernate, panache,   │
+  │                      │ jdbc-postgresql                         │
+  │ Llama otro micro     │ + rest-client, rest-client-jsonb        │
+  │ Consul discovery     │ + smallrye-stork, stork-consul,         │
+  │                      │   mutiny-vertx-consul-client            │
+  │ Retry/Fallback       │ + smallrye-fault-tolerance              │
+  │ Health Check         │ + smallrye-health                       │
+  │ API externa          │ + rest-client (SIN stork/consul)        │
+  └──────────────────────┴──────────────────────────────────────────┘
+
+
+================================================================================
+ PASO 3: CREAR ESTRUCTURA DE CARPETAS JAVA (3 min)
+================================================================================
+
+  Para CADA microservicio:
+
+  app-clientes/
+  └── src/
+      └── main/
+          ├── java/
+          │   └── org/miexamen/clientes/
+          │       ├── AppLifecycle.java      ← Registro en Consul
+          │       ├── db/                    ← Entidades JPA
+          │       │   └── Cliente.java
+          │       ├── rest/                  ← Endpoints REST
+          │       │   └── ClienteResource.java
+          │       ├── clients/               ← REST Clients (si llama otro)
+          │       │   └── PrestamoRestClient.java
+          │       ├── dtos/                  ← DTOs de respuesta
+          │       │   └── PrestamoDto.java
+          │       ├── services/              ← Servicios CDI (si aplica)
+          │       │   └── ClienteService.java
+          │       └── health/                ← HealthCheck (si aplica)
+          │           └── AppHealthCheck.java
+          └── resources/
+              └── application.properties
+
+
+================================================================================
+ PASO 4: CREAR LAS ENTIDADES (db/) - PRIMERO SIEMPRE (5-10 min)
+================================================================================
+
+  ▸ Las entidades son LO PRIMERO que se crea porque todo depende de ellas.
+
+  PLANTILLA ENTIDAD SIMPLE:
+  ─────────────────────────────────────────
+    package org.miexamen.clientes.db;
+
+    import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
+    import jakarta.persistence.*;
+    import lombok.*;
+
+    @Entity
+    @Table(name = "clientes")
+    @Getter @Setter @ToString
+    public class Cliente extends PanacheEntityBase {
+
+        @Id
+        @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Integer id;
+
+        @Column(nullable = false, unique = true)
+        private String cedula;
+
+        @Column(nullable = false)
+        private String nombre;
+
+        @Column(nullable = false)
+        private String email;
+    }
+  ─────────────────────────────────────────
+
+  PLANTILLA ENTIDAD CON RELACIÓN @OneToMany (padre):
+  ─────────────────────────────────────────
+    @Entity
+    @Table(name = "prestamos")
+    @Getter @Setter @ToString
+    public class Prestamo extends PanacheEntityBase {
+
+        @Id
+        @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Integer id;
+
+        @Column(name = "cliente_id", nullable = false)
+        private Integer clienteId;  // FK lógica inter-microservicio
+
+        @Column(nullable = false)
+        private BigDecimal monto;
+
+        @OneToMany(mappedBy = "prestamo", cascade = CascadeType.ALL,
+                   fetch = FetchType.LAZY)
+        @ToString.Exclude
+        private List<Pago> pagos;
+    }
+  ─────────────────────────────────────────
+
+  PLANTILLA ENTIDAD CON RELACIÓN @ManyToOne (hijo):
+  ─────────────────────────────────────────
+    @Entity
+    @Table(name = "pagos")
+    @Getter @Setter @ToString
+    public class Pago extends PanacheEntityBase {
+
+        @Id
+        @GeneratedValue(strategy = GenerationType.IDENTITY)
+        private Integer id;
+
+        @ManyToOne
+        @JoinColumn(name = "prestamo_id", nullable = false)
+        @ToString.Exclude
+        private Prestamo prestamo;
+
+        @Column(nullable = false)
+        private BigDecimal montoPago;
+
+        private String fecha;
+    }
+  ─────────────────────────────────────────
+
+  REGLAS IMPORTANTES:
+  • Siempre extender PanacheEntityBase
+  • Siempre usar @GeneratedValue(strategy = GenerationType.IDENTITY)
+  • Para relaciones INTER-microservicio: solo guardar el ID (Integer clienteId)
+  • Para relaciones INTRA-microservicio: usar @OneToMany / @ManyToOne
+  • Siempre poner @ToString.Exclude en relaciones bidireccionales
+  • @Column(name = "xxx") cuando el nombre de columna difiere del campo
+
+
+================================================================================
+ PASO 5: CREAR application.properties (3 min)
+================================================================================
+
+  Para CADA microservicio:
+
+  ─── application.properties COMPLETO ────────────────
+    # === BASE DE DATOS ===
+    quarkus.datasource.db-kind=postgresql
+    quarkus.datasource.jdbc.url=jdbc:postgresql://localhost:5432/NOMBRE_DB
+    quarkus.datasource.username=postgres
+    quarkus.datasource.password=postgres
+    quarkus.hibernate-orm.database.generation=update
+
+    # === PUERTO ===
+    quarkus.http.port=808X
+
+    # === CONSUL (si aplica) ===
+    consul.host=localhost
+    consul.port=8500
+
+    # === STORK - Descubrimiento (solo si llama a otro micro) ===
+    quarkus.stork.app-otro.service-discovery.type=consul
+    quarkus.stork.app-otro.service-discovery.consul-host=${consul.host}
+    quarkus.stork.app-otro.service-discovery.consul-port=${consul.port}
+    quarkus.stork.app-otro.service-discovery.application=app-otro
+    quarkus.stork.app-otro.load-balancer.type=round-robin
+
+    # === CORS ===
+    quarkus.http.cors.enabled=true
+    quarkus.http.cors.origins=*
+    quarkus.http.cors.methods=GET,POST,PUT,DELETE,OPTIONS,HEAD
+
+    # === CONTAINER IMAGE ===
+    quarkus.container-image.group=miexamen
+    quarkus.container-image.name=app-clientes
+    quarkus.container-image.tag=latest
+  ───────────────────────────────────────────────────
+
+  RECORDAR:
+  • Cada microservicio tiene su PROPIA base de datos
+  • Cada microservicio tiene su PROPIO puerto
+  • Solo configurar Stork si ESTE microservicio LLAMA a otro
+
+
+================================================================================
+ PASO 6: CREAR AppLifecycle.java - REGISTRO EN CONSUL (5 min)
+================================================================================
+
+  Solo si el examen pide Consul. Copiar y adaptar:
+
+  CAMBIAR en cada microservicio:
+  • Nombre del paquete
+  • serviceId: "app-NOMBRE-%s:%d"
+  • urlCheck: "http://%s:%d/RUTA/ping"
+  • ServiceOptions.setName("app-NOMBRE")
+  • Tags de Traefik: PathPrefix(`/app-NOMBRE`)
+
+  PLANTILLA COMPLETA:
+  ─────────────────────────────────────────
+    @ApplicationScoped
+    public class AppLifecycle {
+
+        @Inject @ConfigProperty(name = "quarkus.http.port", defaultValue = "8080")
+        Integer appPort;
+
+        @Inject @ConfigProperty(name = "consul.host", defaultValue = "127.0.0.1")
+        String consulHost;
+
+        @Inject @ConfigProperty(name = "consul.port", defaultValue = "8500")
+        Integer consulPort;
+
+        private String serviceId;
+
+        public void init(@Observes StartupEvent event, Vertx vertx) {
+            try {
+                ConsulClientOptions options = new ConsulClientOptions()
+                    .setHost(consulHost).setPort(consulPort);
+                ConsulClient client = ConsulClient.create(vertx, options);
+                String ip = InetAddress.getLocalHost().getHostAddress();
+                serviceId = "app-NOMBRE-%s:%d".formatted(ip, appPort);
+
+                CheckOptions check = new CheckOptions()
+                    .setHttp("http://%s:%d/RUTA/ping".formatted(ip, appPort))
+                    .setInterval("10s").setDeregisterAfter("10s");
+
+                var tags = List.of(
+                    "traefik.enable=true",
+                    "traefik.http.routers.router-app-NOMBRE.rule=PathPrefix(`/app-NOMBRE`)",
+                    "traefik.http.routers.router-app-NOMBRE.middlewares=mw-NOMBRE",
+                    "traefik.http.middlewares.mw-NOMBRE.stripprefix.prefixes=/app-NOMBRE"
+                );
+
+                ServiceOptions svcOpts = new ServiceOptions()
+                    .setName("app-NOMBRE").setId(serviceId)
+                    .setAddress(ip).setPort(appPort)
+                    .setCheckOptions(check).setTags(tags);
+
+                client.registerService(svcOpts)
+                    .onSuccess(it -> System.out.println("Registrado: " + serviceId))
+                    .onFailure(it -> System.out.println("Error: " + it.getMessage()));
+            } catch (Exception e) { e.printStackTrace(); }
+        }
+
+        public void destroy(@Observes ShutdownEvent event, Vertx vertx) {
+            ConsulClientOptions options = new ConsulClientOptions()
+                .setHost(consulHost).setPort(consulPort);
+            ConsulClient client = ConsulClient.create(vertx, options);
+            client.deregisterService(serviceId);
+        }
+    }
+  ─────────────────────────────────────────
+
+
+================================================================================
+ PASO 7: CREAR REST CLIENTS (clients/) - SI LLAMA A OTRO MICRO (5 min)
+================================================================================
+
+  Solo en el microservicio que CONSUME datos de otro.
+
+  CASO A: Llamar a otro microservicio con Consul/Stork
+  ─────────────────────────────────────────
+    @Path("/prestamos")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RegisterRestClient(baseUri = "stork://app-prestamos")
+    public interface PrestamoRestClient {
+
+        @GET
+        @Path("/cliente/{clienteId}")
+        @Retry(maxRetries = 3, delay = 1000)
+        @Fallback(fallbackMethod = "getFallback")
+        List<PrestamoDto> findByClienteId(@PathParam("clienteId") Integer id);
+
+        default List<PrestamoDto> getFallback(Integer id) {
+            return List.of();
+        }
+    }
+  ─────────────────────────────────────────
+
+  CASO B: Llamar a una API EXTERNA (sin Consul)
+  ─────────────────────────────────────────
+    @Path("/users")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_JSON)
+    @RegisterRestClient(baseUri = "https://jsonplaceholder.typicode.com")
+    public interface UserRestClient {
+
+        @GET
+        @Path("/{userId}")
+        @Retry(maxRetries = 2, delay = 500)
+        @Fallback(fallbackMethod = "getUserFallback")
+        UserDto getUserById(@PathParam("userId") Integer userId);
+
+        default UserDto getUserFallback(Integer userId) {
+            return new UserDto(userId, "Desconocido", "n/a", "n/a");
+        }
+    }
+  ─────────────────────────────────────────
+
+  DIFERENCIA CLAVE:
+  • Inter-microservicio con Consul → baseUri = "stork://nombre-servicio"
+  • API externa                    → baseUri = "https://url-directa.com"
+
+
+================================================================================
+ PASO 8: CREAR DTOs (dtos/) (3 min)
+================================================================================
+
+  Los DTOs se usan para:
+  1. Recibir respuestas de REST Clients (lo que devuelve el otro micro)
+  2. Enviar respuestas enriquecidas al frontend
+
+  ─── DTO de respuesta del otro micro ────────────────
+    @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+    public class PrestamoDto {
+        private Integer id;
+        private Integer clienteId;
+        private BigDecimal monto;
+    }
+  ───────────────────────────────────────────────────
+
+  ─── DTO de respuesta enriquecida (combinación) ────
+    @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+    public class ClienteResumenDto {
+        private Integer clienteId;
+        private String cedula;
+        private String email;
+        private BigDecimal montoTotal;
+        private List<PrestamoDto> prestamos;
+    }
+  ───────────────────────────────────────────────────
+
+
+================================================================================
+ PASO 9: CREAR RESOURCES REST (rest/) - LOS ENDPOINTS (10 min)
+================================================================================
+
+  Este es el CORE de cada microservicio.
+
+  PLANTILLA RESOURCE COMPLETA:
+  ─────────────────────────────────────────
+    @Path("/clientes")
+    @Produces(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.APPLICATION_JSON)
+    public class ClienteResource {
+
+        // Inyectar RestClient (solo si llama a otro micro)
+        @Inject @RestClient
+        PrestamoRestClient prestamoClient;
+
+        // GET - Listar todos
+        @GET
+        public List<Cliente> getAll() {
+            return Cliente.listAll();
+        }
+
+        // GET - Obtener por ID
+        @GET @Path("/{id}")
+        public Response getById(@PathParam("id") Integer id) {
+            Cliente c = Cliente.findById(id);
+            if (c == null) return Response.status(404).build();
+            return Response.ok(c).build();
+        }
+
+        // POST - Crear
+        @POST @Transactional
+        public Response create(Cliente cliente) {
+            cliente.persist();
+            return Response.status(201).entity(cliente).build();
+        }
+
+        // PUT - Actualizar
+        @PUT @Path("/{id}") @Transactional
+        public Response update(@PathParam("id") Integer id, Cliente datos) {
+            Cliente c = Cliente.findById(id);
+            if (c == null) return Response.status(404).build();
+            c.setCedula(datos.getCedula());
+            c.setEmail(datos.getEmail());
+            return Response.ok(c).build();
+        }
+
+        // DELETE - Eliminar
+        @DELETE @Path("/{id}") @Transactional
+        public Response delete(@PathParam("id") Integer id) {
+            boolean deleted = Cliente.deleteById(id);
+            if (!deleted) return Response.status(404).build();
+            return Response.noContent().build();
+        }
+
+        // GET - Endpoint que combina datos de otro microservicio
+        @GET @Path("/{id}/con-prestamos")
+        public Response getConPrestamos(@PathParam("id") Integer id) {
+            Cliente c = Cliente.findById(id);
+            if (c == null) return Response.status(404).build();
+
+            List<PrestamoDto> prestamos = prestamoClient.findByClienteId(id);
+
+            ClienteResumenDto resumen = ClienteResumenDto.builder()
+                .clienteId(c.getId())
+                .cedula(c.getCedula())
+                .prestamos(prestamos)
+                .build();
+
+            return Response.ok(resumen).build();
+        }
+
+        // GET - Ping para Consul HealthCheck
+        @GET @Path("/ping")
+        public String ping() { return "OK"; }
+    }
+  ─────────────────────────────────────────
+
+  QUERIES ÚTILES CON PANACHE:
+  • Entidad.listAll()                        → todos
+  • Entidad.findById(id)                     → por ID
+  • Entidad.find("campo", valor).firstResult() → por campo
+  • Entidad.find("campo", valor).list()      → lista por campo
+  • Entidad.deleteById(id)                   → eliminar por ID
+  • Entidad.count()                          → contar registros
+  • Entidad.find("campo like ?1", "%valor%") → búsqueda parcial
+
+
+================================================================================
+ PASO 10: CREAR HealthCheck (health/) - SOLO SI LO PIDEN (2 min)
+================================================================================
+
+  ─────────────────────────────────────────
+    @Liveness
+    @ApplicationScoped
+    public class AppHealthCheck implements HealthCheck {
+
+        @Override
+        public HealthCheckResponse call() {
+            return HealthCheckResponse.up("Mi Servicio is Live");
+        }
+    }
+  ─────────────────────────────────────────
+
+
+================================================================================
+ PASO 11: CREAR Service CDI (services/) - SOLO SI LO PIDEN (3 min)
+================================================================================
+
+  Se usa cuando quieren separar la lógica del Resource.
+
+  ─────────────────────────────────────────
+    @ApplicationScoped
+    public class MiService {
+
+        public List<Producto> listar() {
+            return Producto.listAll();
+        }
+
+        @Transactional
+        public Producto guardar(Producto p) {
+            p.persist();
+            return p;
+        }
+
+        @Transactional
+        public void eliminar(Long id) {
+            Producto.deleteById(id);
+        }
+    }
+  ─────────────────────────────────────────
+
+  Y en el Resource:
+    @Inject MiService service;
+
+    @GET
+    public List<Producto> getAll() {
+        return service.listar();
+    }
+
+
+================================================================================
+ PASO 12: CREAR DESPLIEGUE (despliegue/) (5 min)
+================================================================================
+
+  12.1 Crear docker-compose.yml con los servicios necesarios
+  12.2 Crear init-db.sql con las bases de datos
+  12.3 Ejecutar: docker compose up -d
+  12.4 Verificar: docker ps
+
+
+================================================================================
+ PASO 13: COMPILAR Y PROBAR (5 min)
+================================================================================
+
+  13.1 Compilar todo:
+       ./gradlew build -x test
+
+  13.2 Levantar infraestructura:
+       cd despliegue && docker compose up -d
+
+  13.3 Ejecutar cada microservicio (en terminales separadas):
+       ./gradlew :app-clientes:quarkusDev
+       ./gradlew :app-prestamos:quarkusDev
+
+  13.4 Probar endpoints con curl o navegador:
+       curl http://localhost:8080/clientes
+       curl -X POST http://localhost:8080/clientes \
+         -H "Content-Type: application/json" \
+         -d '{"cedula":"123","email":"a@b.com"}'
+
+  13.5 Verificar Consul:
+       http://localhost:8500
+
+  13.6 Verificar Traefik:
+       http://localhost:8088
+
+
+================================================================================
+ RESUMEN VISUAL DEL ORDEN
+================================================================================
+
+  ┌─────────────────────────────────────────────────────┐
+  │  0. Leer enunciado → identificar micros y entidades │
+  │  ↓                                                  │
+  │  1. settings.gradle.kts + copiar gradle wrapper     │
+  │  ↓                                                  │
+  │  2. build.gradle.kts de cada micro                  │
+  │  ↓                                                  │
+  │  3. Crear estructura de carpetas                    │
+  │  ↓                                                  │
+  │  4. ★ ENTIDADES (db/) ← PRIMERO SIEMPRE ★          │
+  │  ↓                                                  │
+  │  5. application.properties de cada micro            │
+  │  ↓                                                  │
+  │  6. AppLifecycle.java (si piden Consul)              │
+  │  ↓                                                  │
+  │  7. REST Clients (clients/) si llama a otro         │
+  │  ↓                                                  │
+  │  8. DTOs (dtos/) para las respuestas                │
+  │  ↓                                                  │
+  │  9. ★ RESOURCES REST (rest/) ← CORE ★              │
+  │  ↓                                                  │
+  │  10. HealthCheck / CDI Service (si aplica)           │
+  │  ↓                                                  │
+  │  11. docker-compose.yml + init-db.sql               │
+  │  ↓                                                  │
+  │  12. Compilar → Levantar → Probar                   │
+  └─────────────────────────────────────────────────────┘
+
+
+================================================================================
+ CHECKLIST FINAL DEL EXAMEN
+================================================================================
+
+  □ ¿Cada microservicio tiene su propio build.gradle.kts?
+  □ ¿Cada microservicio tiene su propio puerto diferente?
+  □ ¿Cada microservicio tiene su propia base de datos?
+  □ ¿Las entidades extienden PanacheEntityBase?
+  □ ¿Las relaciones intra-micro usan @OneToMany/@ManyToOne?
+  □ ¿Las relaciones inter-micro usan solo ID (Integer clienteId)?
+  □ ¿Los RestClients tienen @Retry y @Fallback?
+  □ ¿El application.properties tiene Stork si llama a otro micro?
+  □ ¿El AppLifecycle registra el servicio en Consul?
+  □ ¿Los tags de Traefik tienen el PathPrefix correcto?
+  □ ¿El docker-compose.yml crea TODAS las bases de datos?
+  □ ¿El proyecto compila con ./gradlew build -x test?
+  □ ¿Hay endpoint /ping para el health check de Consul?
+
+================================================================================
+ FIN DEL FLUJO
+================================================================================

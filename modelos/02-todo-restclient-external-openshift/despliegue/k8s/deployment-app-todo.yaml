@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-todo-deployment
+  labels:
+    app: app-todo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: app-todo
+  template:
+    metadata:
+      labels:
+        app: app-todo
+    spec:
+      containers:
+      - name: app-todo
+        image: dariovergara/app-todo:latest
+        ports:
+        - containerPort: 8082
+        env:
+        - name: QUARKUS_HTTP_HOST
+          value: "0.0.0.0"
+        - name: QUARKUS_DATASOURCE_JDBC_URL
+          value: "jdbc:postgresql://postgres-service:5432/todo_db"
+        - name: QUARKUS_DATASOURCE_USERNAME
+          value: "postgres"
+        - name: QUARKUS_DATASOURCE_PASSWORD
+          value: "postgres"
+        readinessProbe:
+          httpGet:
+            path: /todos/ping
+            port: 8082
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /todos/ping
+            port: 8082
+          initialDelaySeconds: 15
+          periodSeconds: 20

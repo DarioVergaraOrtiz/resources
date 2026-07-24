@@ -1,0 +1,383 @@
+================================================================================
+     COMANDOS IMPORTANTES - PROGRAMACIÓN DISTRIBUIDA (REFERENCIA RÁPIDA)
+================================================================================
+
+================================================================================
+ 1. GRADLE - CONSTRUCCIÓN Y EJECUCIÓN
+================================================================================
+
+# Compilar todo el proyecto multi-módulo (sin tests)
+./gradlew build -x test
+
+# Compilar solo un submódulo específico
+./gradlew :app-clientes:build -x test
+
+# Limpiar y reconstruir todo
+./gradlew clean build -x test
+
+# Ejecutar un microservicio en modo desarrollo (Quarkus)
+./gradlew :app-clientes:quarkusDev
+
+# Ejecutar un microservicio en modo desarrollo en un puerto diferente
+./gradlew :app-clientes:quarkusDev -Dquarkus.http.port=8090
+
+# Ver dependencias de un submódulo
+./gradlew :app-clientes:dependencies
+
+# Crear JAR ejecutable (runner)
+./gradlew :app-clientes:quarkusBuild
+
+# Listar todas las tareas disponibles
+./gradlew tasks
+
+# IMPORTANTE: Si falla por Java 25 (major version 69)
+# Agregar en build.gradle.kts de cada módulo:
+#   java {
+#       sourceCompatibility = JavaVersion.VERSION_25
+#       targetCompatibility = JavaVersion.VERSION_25
+#   }
+
+
+================================================================================
+ 2. DOCKER / DOCKER COMPOSE - INFRAESTRUCTURA
+================================================================================
+
+# Levantar toda la infraestructura (postgres, consul, traefik)
+docker compose up -d
+
+# Levantar solo PostgreSQL
+docker compose up -d postgres
+
+# Ver logs de un servicio
+docker compose logs -f postgres
+docker compose logs -f consul
+
+# Parar toda la infraestructura
+docker compose down
+
+# Parar y eliminar volúmenes (BORRA DATOS)
+docker compose down -v
+
+# Ver contenedores corriendo
+docker ps
+
+# Entrar al contenedor de PostgreSQL
+docker exec -it postgres-db psql -U postgres
+
+# Verificar que las bases de datos se crearon
+docker exec -it postgres-db psql -U postgres -c "\l"
+
+# Construir imagen Docker con Jib (Quarkus)
+./gradlew :app-clientes:quarkusBuild -Dquarkus.container-image.build=true
+
+
+================================================================================
+ 3. POSTGRESQL - COMANDOS DENTRO DEL CONTENEDOR
+================================================================================
+
+# Conectarse a PostgreSQL
+docker exec -it postgres-db psql -U postgres
+
+# Una vez dentro de psql:
+\l                          -- Listar bases de datos
+\c clientes_db              -- Conectarse a una base de datos
+\dt                         -- Listar tablas
+\d clientes                 -- Describir tabla "clientes"
+SELECT * FROM clientes;     -- Ver todos los registros
+
+# Crear base de datos manualmente
+CREATE DATABASE mi_nueva_db;
+
+# Script init-db.sql típico para crear múltiples bases:
+# CREATE DATABASE clientes_db;
+# CREATE DATABASE prestamos_db;
+# CREATE DATABASE books_db;
+
+
+================================================================================
+ 4. CONSUL - DESCUBRIMIENTO DE SERVICIOS
+================================================================================
+
+# URL de Consul UI en el navegador
+http://localhost:8500
+
+# Ver servicios registrados (API)
+curl http://localhost:8500/v1/catalog/services
+
+# Ver instancias de un servicio específico
+curl http://localhost:8500/v1/catalog/service/app-clientes
+
+# Ver health checks
+curl http://localhost:8500/v1/health/service/app-clientes
+
+# Desregistrar un servicio manualmente
+curl -X PUT http://localhost:8500/v1/agent/service/deregister/SERVICE_ID
+
+
+================================================================================
+ 5. TRAEFIK - API GATEWAY
+================================================================================
+
+# Dashboard de Traefik (UI)
+http://localhost:8088
+
+# Acceder a un servicio a través de Traefik
+# Si configuraste PathPrefix(/app-clientes):
+curl http://localhost/app-clientes/clientes
+
+# Los tags de Consul para Traefik:
+# "traefik.enable=true"
+# "traefik.http.routers.router-app-clientes.rule=PathPrefix(`/app-clientes`)"
+# "traefik.http.routers.router-app-clientes.middlewares=mw-clientes"
+# "traefik.http.middlewares.mw-clientes.stripprefix.prefixes=/app-clientes"
+
+
+================================================================================
+ 6. QUARKUS - CONFIGURACIÓN RÁPIDA
+================================================================================
+
+# application.properties MÍNIMO para un microservicio con BD:
+# ----------------------------------------------------------
+# quarkus.datasource.db-kind=postgresql
+# quarkus.datasource.jdbc.url=jdbc:postgresql://localhost:5432/mi_db
+# quarkus.datasource.username=postgres
+# quarkus.datasource.password=postgres
+# quarkus.hibernate-orm.database.generation=update
+# quarkus.http.port=8080
+
+# Agregar CORS:
+# quarkus.http.cors.enabled=true
+# quarkus.http.cors.origins=*
+# quarkus.http.cors.methods=GET,POST,PUT,DELETE,OPTIONS,HEAD
+
+# Stork (descubrimiento via Consul):
+# quarkus.stork.app-otro.service-discovery.type=consul
+# quarkus.stork.app-otro.service-discovery.consul-host=localhost
+# quarkus.stork.app-otro.service-discovery.consul-port=8500
+# quarkus.stork.app-otro.service-discovery.application=app-otro
+# quarkus.stork.app-otro.load-balancer.type=round-robin
+
+# RestClient a API externa:
+# (en el @RegisterRestClient se pone baseUri directo)
+# @RegisterRestClient(baseUri = "https://jsonplaceholder.typicode.com")
+
+# SmallRye Health (endpoints automáticos):
+# GET /q/health         → Estado general
+# GET /q/health/live    → Liveness
+# GET /q/health/ready   → Readiness
+
+
+================================================================================
+ 7. TESTING CON CURL - ENDPOINTS COMUNES
+================================================================================
+
+# GET - Listar todos
+curl http://localhost:8080/clientes
+
+# GET - Obtener por ID
+curl http://localhost:8080/clientes/1
+
+# POST - Crear nuevo recurso
+curl -X POST http://localhost:8080/clientes \
+  -H "Content-Type: application/json" \
+  -d '{"cedula":"1234567890","email":"test@mail.com"}'
+
+# PUT - Actualizar recurso
+curl -X PUT http://localhost:8080/clientes/1 \
+  -H "Content-Type: application/json" \
+  -d '{"cedula":"1234567890","email":"nuevo@mail.com"}'
+
+# DELETE - Eliminar recurso
+curl -X DELETE http://localhost:8080/clientes/1
+
+# Verificar health check
+curl http://localhost:8080/q/health
+
+# Ping endpoint (útil para Consul)
+curl http://localhost:8080/clientes/ping
+
+
+================================================================================
+ 8. OPENSHIFT / KUBERNETES - DESPLIEGUE
+================================================================================
+
+# Login en OpenShift (copiar comando desde la web console)
+oc login --token=TU_TOKEN --server=https://api.sandbox-m2.ll9k.p1.openshiftapps.com:6443
+
+# Ver proyecto actual
+oc project
+
+# Aplicar manifiestos YAML
+oc apply -f openshift-deployment.yaml
+
+# Ver pods corriendo
+oc get pods
+
+# Ver servicios
+oc get svc
+
+# Ver rutas (URLs públicas)
+oc get routes
+
+# Ver logs de un pod
+oc logs POD_NAME -f
+
+# Exponer un servicio como ruta pública
+oc expose svc/app-todo-service
+
+# Describir un pod (para debuggear)
+oc describe pod POD_NAME
+
+# Eliminar todos los recursos de un YAML
+oc delete -f openshift-deployment.yaml
+
+# Crear una app desde una imagen Docker
+oc new-app --docker-image=quay.io/usuario/imagen:latest --name=mi-app
+
+# Port-forward para acceder local a un pod
+oc port-forward pod/POD_NAME 8080:8080
+
+
+================================================================================
+ 9. ESTRUCTURA DE DEPENDENCIAS EN build.gradle.kts
+================================================================================
+
+# DEPENDENCIAS BASE (siempre se necesitan):
+# implementation(enforcedPlatform("io.quarkus.platform:quarkus-bom:${quarkusVersion}"))
+# implementation("io.quarkus:quarkus-rest")
+# implementation("io.quarkus:quarkus-arc")
+# implementation("io.quarkus:quarkus-rest-jsonb")
+
+# + BASE DE DATOS:
+# implementation("io.quarkus:quarkus-hibernate-orm")
+# implementation("io.quarkus:quarkus-hibernate-orm-panache")
+# implementation("io.quarkus:quarkus-jdbc-postgresql")
+
+# + REST CLIENT (llamar otros microservicios):
+# implementation("io.quarkus:quarkus-rest-client")
+# implementation("io.quarkus:quarkus-rest-client-jsonb")
+
+# + CONSUL + STORK (descubrimiento de servicios):
+# implementation("io.quarkus:quarkus-smallrye-stork")
+# implementation("io.smallrye.stork:stork-service-discovery-consul")
+# implementation("io.smallrye.reactive:smallrye-mutiny-vertx-consul-client")
+
+# + FAULT TOLERANCE (retry, fallback):
+# implementation("io.quarkus:quarkus-smallrye-fault-tolerance")
+
+# + HEALTH CHECK:
+# implementation("io.quarkus:quarkus-smallrye-health")
+
+# + MÉTRICAS:
+# implementation("io.quarkus:quarkus-micrometer-registry-prometheus")
+
+# + CONTAINER IMAGE (para construir con Jib):
+# implementation("io.quarkus:quarkus-container-image-jib")
+
+# + LOMBOK:
+# plugins { id("io.freefair.lombok") version "9.2.0" }
+
+
+================================================================================
+ 10. ERRORES COMUNES Y SOLUCIONES
+================================================================================
+
+ERROR: "Unsupported class file major version 69"
+SOLUCIÓN: Agregar en build.gradle.kts:
+  java {
+      sourceCompatibility = JavaVersion.VERSION_25
+      targetCompatibility = JavaVersion.VERSION_25
+  }
+
+ERROR: "No qualifying bean of type RestClient"
+SOLUCIÓN: Verificar que @RegisterRestClient tiene baseUri correcto
+  y que la clase está en un paquete escaneado por CDI.
+
+ERROR: "Connection refused" al llamar otro microservicio
+SOLUCIÓN: 
+  1. Verificar que el otro microservicio está corriendo
+  2. Verificar el puerto en application.properties
+  3. Si usas Consul/Stork, verificar que el servicio está registrado
+
+ERROR: "PSQLException: FATAL: database does not exist"
+SOLUCIÓN: Crear la base de datos en init-db.sql:
+  CREATE DATABASE mi_db;
+  O crearla manualmente: docker exec -it postgres-db psql -U postgres -c "CREATE DATABASE mi_db;"
+
+ERROR: "Port already in use"
+SOLUCIÓN: Cada microservicio DEBE tener un puerto diferente:
+  app-1 → 8080, app-2 → 8081, app-3 → 8082, etc.
+
+ERROR: "No Stork service discovery configured"
+SOLUCIÓN: Agregar en application.properties las propiedades de stork:
+  quarkus.stork.NOMBRE_SERVICIO.service-discovery.type=consul
+  quarkus.stork.NOMBRE_SERVICIO.service-discovery.consul-host=localhost
+  quarkus.stork.NOMBRE_SERVICIO.service-discovery.consul-port=8500
+
+ERROR: Fallback no se activa
+SOLUCIÓN: Verificar que el método fallback tiene EXACTAMENTE los mismos
+  parámetros que el método original.
+
+ERROR: Lombok no genera getters/setters en Java 25
+SOLUCIÓN: Usar getters/setters explícitos o verificar versión del plugin
+  id("io.freefair.lombok") version "9.2.0"
+
+
+================================================================================
+ 11. DOCKER-COMPOSE.YML GENÉRICO (COPIAR Y ADAPTAR)
+================================================================================
+
+# version: '3.8'
+# services:
+#   postgres:
+#     image: postgres:15-alpine
+#     container_name: postgres-db
+#     environment:
+#       POSTGRES_USER: postgres
+#       POSTGRES_PASSWORD: postgres
+#       POSTGRES_MULTIPLE_DATABASES: db1,db2,db3
+#     ports:
+#       - "5432:5432"
+#     volumes:
+#       - pgdata:/var/lib/postgresql/data
+#       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+#
+#   consul:
+#     image: hashicorp/consul:1.15
+#     container_name: consul-server
+#     command: agent -dev -client=0.0.0.0
+#     ports:
+#       - "8500:8500"
+#       - "8600:8600/udp"
+#
+#   traefik:
+#     image: traefik:v2.10
+#     container_name: traefik-gateway
+#     command:
+#       - "--api.insecure=true"
+#       - "--providers.docker=true"
+#       - "--providers.docker.exposedbydefault=false"
+#       - "--entrypoints.web.address=:80"
+#     ports:
+#       - "80:80"
+#       - "8088:8080"
+#     volumes:
+#       - "/var/run/docker.sock:/var/run/docker.sock:ro"
+#
+# volumes:
+#   pgdata:
+
+
+================================================================================
+ 12. INIT-DB.SQL GENÉRICO
+================================================================================
+
+# -- Crear todas las bases de datos necesarias
+# CREATE DATABASE servicio1_db;
+# CREATE DATABASE servicio2_db;
+# CREATE DATABASE servicio3_db;
+
+
+================================================================================
+ FIN DE REFERENCIA RÁPIDA
+================================================================================

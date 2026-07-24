@@ -1,0 +1,125 @@
+# ==========================================
+# OPENSHIFT SANDBOX DEPLOYMENT MANIFEST (EXAMEN 02)
+# Target Namespace: magoelectrico-dev
+# ==========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: magoelectrico-dev
+  labels:
+    app: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        env:
+        - name: POSTGRES_USER
+          value: "postgres"
+        - name: POSTGRES_PASSWORD
+          value: "postgres"
+        - name: POSTGRES_DB
+          value: "todo_db"
+        - name: PGDATA
+          value: "/tmp/pgdata"
+        ports:
+        - containerPort: 5432
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: magoelectrico-dev
+spec:
+  selector:
+    app: postgres
+  ports:
+  - port: 5432
+    targetPort: 5432
+
+---
+# ==========================================
+# 2. MICROSERVICIO TODO-REST
+# ==========================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-todo
+  namespace: magoelectrico-dev
+  labels:
+    app: app-todo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app-todo
+  template:
+    metadata:
+      labels:
+        app: app-todo
+    spec:
+      containers:
+      - name: app-todo
+        image: dariovergara/app-todo:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8082
+        env:
+        - name: QUARKUS_HTTP_HOST
+          value: "0.0.0.0"
+        - name: QUARKUS_DATASOURCE_JDBC_URL
+          value: "jdbc:postgresql://postgres:5432/todo_db"
+        - name: QUARKUS_DATASOURCE_USERNAME
+          value: "postgres"
+        - name: QUARKUS_DATASOURCE_PASSWORD
+          value: "postgres"
+        readinessProbe:
+          httpGet:
+            path: /todos/ping
+            port: 8082
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /todos/ping
+            port: 8082
+          initialDelaySeconds: 25
+          periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-todo
+  namespace: magoelectrico-dev
+spec:
+  selector:
+    app: app-todo
+  ports:
+  - port: 8082
+    targetPort: 8082
+
+---
+# ==========================================
+# 3. ROUTE PUBLICO DE OPENSHIFT (URL EXTERNA)
+# ==========================================
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: app-todo-route
+  namespace: magoelectrico-dev
+spec:
+  to:
+    kind: Service
+    name: app-todo
+  port:
+    targetPort: 8082

@@ -1,0 +1,66 @@
+================================================================================
+     PLANTILLA GENÉRICA - INSTRUCCIONES DE USO RÁPIDO
+================================================================================
+
+PARA USAR ESTA PLANTILLA EN UN EXAMEN:
+
+1. COPIAR esta carpeta completa y renombrarla:
+   Copiar: 00-plantilla-generica → mi-examen
+
+2. RENOMBRAR las carpetas de microservicios:
+   app-servicio-a → app-clientes (o lo que pida el examen)
+   app-servicio-b → app-prestamos (o lo que pida el examen)
+
+3. EDITAR settings.gradle.kts:
+   - Cambiar rootProject.name
+   - Cambiar los include() con los nuevos nombres
+
+4. RENOMBRAR los paquetes Java:
+   org.plantilla.servicioa → org.miexamen.clientes
+   org.plantilla.serviciob → org.miexamen.prestamos
+
+5. ADAPTAR las clases (buscar comentarios "CAMBIAR"):
+   - Entidades: nombres, campos, relaciones
+   - Resources: rutas, endpoints
+   - RestClients: rutas, DTOs
+   - AppLifecycle: nombres, rutas de ping
+   - application.properties: puertos, nombres de BD
+
+6. ADAPTAR docker-compose.yml y init-db.sql:
+   - Nombres de bases de datos
+
+7. COMPILAR Y PROBAR:
+   ./gradlew build -x test
+   cd despliegue && docker compose up -d
+   ./gradlew :app-xxx:quarkusDev
+
+ESTRUCTURA:
+───────────
+00-plantilla-generica/
+├── settings.gradle.kts
+├── gradlew / gradlew.bat / gradle/
+├── app-servicio-a/                         (EL QUE LLAMA AL OTRO)
+│   ├── build.gradle.kts                    (todas las dependencias)
+│   └── src/main/java/org/plantilla/servicioa/
+│       ├── AppLifecycle.java               (registro en Consul)
+│       ├── db/EntidadA.java                (entidad JPA)
+│       ├── rest/EntidadAResource.java      (endpoints REST + CRUD)
+│       ├── clients/ServicioBRestClient.java (llamada al otro micro)
+│       ├── dtos/EntidadBDto.java           (DTO de respuesta)
+│       ├── dtos/EntidadAResumenDto.java    (DTO enriquecido)
+│       ├── health/AppHealthCheck.java      (health check)
+│       └── services/EntidadAService.java   (servicio CDI)
+├── app-servicio-b/                         (EL QUE SOLO EXPONE DATOS)
+│   ├── build.gradle.kts                    (menos dependencias)
+│   └── src/main/java/org/plantilla/serviciob/
+│       ├── db/EntidadB.java                (entidad con FK lógica)
+│       ├── db/EntidadBDetalle.java         (entidad hija @ManyToOne)
+│       └── rest/EntidadBResource.java      (endpoints REST)
+└── despliegue/
+    ├── docker-compose.yml                  (postgres + consul + traefik)
+    └── init-db.sql                         (crear BDs)
+
+NOTA: Si necesitas un TERCER microservicio, duplica app-servicio-b,
+      cámbialo de nombre, y agrégalo al settings.gradle.kts.
+
+================================================================================

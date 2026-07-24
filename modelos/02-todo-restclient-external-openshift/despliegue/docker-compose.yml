@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres-todo-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: todo_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_todo:/var/lib/postgresql/data
+
+  consul:
+    image: hashicorp/consul:1.15
+    container_name: consul-server-02
+    command: agent -dev -client=0.0.0.0
+    ports:
+      - "8500:8500"
+
+  traefik:
+    image: traefik:v2.10
+    container_name: traefik-gateway-02
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8088:8080"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+
+volumes:
+  pgdata_todo:

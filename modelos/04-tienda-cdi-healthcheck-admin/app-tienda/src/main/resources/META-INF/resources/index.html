@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración de Tienda - Examen 04</title>
+    <style>
+        :root {
+            --bg-color: #090d16;
+            --card-bg: #131c2e;
+            --accent: #818cf8;
+            --accent-hover: #6366f1;
+            --text-main: #f3f4f6;
+            --text-sub: #9ca3af;
+            --border: #1f293d;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 2rem;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: var(--accent);
+            text-align: center;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #c7d2fe;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.5rem;
+        }
+
+        input, button {
+            width: 100%;
+            padding: 0.6rem;
+            margin-bottom: 0.75rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background-color: #090d16;
+            color: white;
+            box-sizing: border-box;
+        }
+
+        button {
+            background-color: var(--accent);
+            color: #090d16;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            margin-top: 0.5rem;
+        }
+
+        button:hover {
+            background-color: var(--accent-hover);
+            color: white;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+        }
+
+        th, td {
+            padding: 0.6rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            color: var(--accent);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Panel de Administración - Tienda Microservicios</h1>
+
+    <div class="grid">
+        <!-- Productos -->
+        <div class="card">
+            <h2>Crear Producto</h2>
+            <input type="text" id="pNombre" placeholder="Nombre Producto">
+            <input type="number" id="pPrecio" placeholder="Precio ($)" step="0.01">
+            <button onclick="crearProducto()">Guardar Producto</button>
+
+            <h3>Productos Registrados</h3>
+            <table>
+                <thead>
+                    <tr><th>ID</th><th>Nombre</th><th>Precio</th></tr>
+                </thead>
+                <tbody id="tablaProductos"></tbody>
+            </table>
+        </div>
+
+        <!-- Clientes -->
+        <div class="card">
+            <h2>Crear Cliente</h2>
+            <input type="text" id="cNombre" placeholder="Nombre">
+            <input type="text" id="cApellido" placeholder="Apellido">
+            <input type="text" id="cDireccion" placeholder="Dirección">
+            <button onclick="crearCliente()">Guardar Cliente</button>
+
+            <h3>Clientes Registrados</h3>
+            <table>
+                <thead>
+                    <tr><th>ID</th><th>Nombre Completo</th><th>Dirección</th></tr>
+                </thead>
+                <tbody id="tablaClientes"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API = "http://localhost:8084/api";
+
+    async function cargarProductos() {
+        const res = await fetch(`${API}/productos`);
+        const data = await res.json();
+        const tbody = document.getElementById("tablaProductos");
+        tbody.innerHTML = data.map(p => `<tr><td>${p.id}</td><td>${p.nombre}</td><td>$${p.precio}</td></tr>`).join('');
+    }
+
+    async function cargarClientes() {
+        const res = await fetch(`${API}/clientes`);
+        const data = await res.json();
+        const tbody = document.getElementById("tablaClientes");
+        tbody.innerHTML = data.map(c => `<tr><td>${c.id}</td><td>${c.nombre} ${c.apellido}</td><td>${c.direccion || 'N/A'}</td></tr>`).join('');
+    }
+
+    async function crearProducto() {
+        const nombre = document.getElementById("pNombre").value;
+        const precio = parseFloat(document.getElementById("pPrecio").value);
+        if (!nombre || isNaN(precio)) return alert("Completa todos los campos");
+
+        await fetch(`${API}/productos`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({nombre, precio})
+        });
+        document.getElementById("pNombre").value = '';
+        document.getElementById("pPrecio").value = '';
+        cargarProductos();
+    }
+
+    async function crearCliente() {
+        const nombre = document.getElementById("cNombre").value;
+        const apellido = document.getElementById("cApellido").value;
+        const direccion = document.getElementById("cDireccion").value;
+        if (!nombre || !apellido) return alert("Nombre y apellido requeridos");
+
+        await fetch(`${API}/clientes`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({nombre, apellido, direccion})
+        });
+        document.getElementById("cNombre").value = '';
+        document.getElementById("cApellido").value = '';
+        document.getElementById("cDireccion").value = '';
+        cargarClientes();
+    }
+
+    cargarProductos();
+    cargarClientes();
+</script>
+
+</body>
+</html>
